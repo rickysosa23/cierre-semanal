@@ -57,12 +57,12 @@
   <div class="lede">
     <span class="kick">Exportación semanal</span>
     <h1>Generar prompt</h1>
-    <p>Elegí el lunes de la semana. Armo la instrucción de los 7 días para pegarle a Claude en Chrome, que baja los reportes y anota la ganancia diaria.</p>
+    <p>Elegí el primer día a exportar (el lunes, o el 1° del mes si arranca a mitad de semana). Armo la instrucción de los días de esa semana para pegarle a Claude en Chrome, que baja los reportes y anota la ganancia diaria.</p>
   </div>
   <div class="card">
-    <label class="lbl" for="inicio">Primer día de la semana (lunes)</label>
+    <label class="lbl" for="inicio">Primer día a exportar (lunes o 1° del mes)</label>
     <input type="date" id="inicio">
-    <div class="hint">Toma ese día y los 6 siguientes — de lunes a domingo.</div>
+    <div class="hint">Toma ese día hasta el domingo, sin pasarse al mes siguiente.</div>
     <div class="dias vacio" id="dias"></div>
   </div>
   <div class="promptbox">
@@ -76,11 +76,11 @@
   <div class="pasos">
     <b>Cómo usarlo</b>
     <ol>
-      <li>Elegí la fecha del lunes.</li>
+      <li>Elegí el primer día (el lunes, o el 1° si el mes arranca a mitad de semana).</li>
       <li>Tocá "Copiar prompt".</li>
       <li>Abrí EstadísticasNube en Rentabilidad → General.</li>
       <li>Pegále el prompt a Claude en Chrome y dejalo trabajar.</li>
-      <li>Al terminar, revisá que estén los 7 archivos antes de cargarlos.</li>
+      <li>Al terminar, revisá que esté el archivo de cada día antes de cargarlos.</li>
     </ol>
   </div>
 </div>
@@ -121,7 +121,13 @@ function armar(){
   const [y,m,d]=inicio.value.split("-").map(Number);
   const base=new Date(y,m-1,d);
   const fechas=[];
-  for(let i=0;i<7;i++){ const f=new Date(base); f.setDate(base.getDate()+i); fechas.push(fmt(f)); }
+  // Desde el día elegido hasta el domingo, sin pasarse al mes siguiente (cada planilla lleva solo los días de su mes)
+  for(let i=0;i<7;i++){ const f=new Date(base); f.setDate(base.getDate()+i);
+    if(f.getMonth()!==base.getMonth()) break;
+    fechas.push(fmt(f));
+    if(f.getDay()===0) break; }
+  const n=fechas.length;
+  const estos=n===1?"este día":`cada uno de estos ${n} días, uno por uno`;
 
   // chips
   diasEl.className="dias";
@@ -129,7 +135,7 @@ function armar(){
 
   const lista=fechas.join(", ");
   promptEl.value=
-`Estoy en EstadísticasNube, en la sección Rentabilidad → General. Necesito que, para cada uno de estos 7 días, uno por uno, exportes un Excel Y me anotes la ganancia del día: ${lista}.
+`Estoy en EstadísticasNube, en la sección Rentabilidad → General. Necesito que, para ${estos}, exportes un Excel Y me anotes la ganancia del día: ${lista}.
 
 Para CADA día repetí exactamente estos pasos:
 
@@ -144,8 +150,8 @@ Para CADA día repetí exactamente estos pasos:
 9. En el cartel que aparece, hacé clic en "Exportar a Excel".
 10. Esperá a que se descargue el archivo antes de pasar al siguiente día.
 
-Hacé los 7 días en orden. Al terminar, devolveme dos cosas:
-(a) cuántos archivos descargaste (deberían ser 7) y si alguno falló.
+${n===1?"Hacé ese día.":`Hacé los ${n} días en orden.`} Al terminar, devolveme dos cosas:
+(a) cuántos archivos descargaste (deberían ser ${n}) y si alguno falló.
 (b) la lista de ganancias diarias en este formato exacto, para que yo la compare con mi planilla:
 ${fechas.map(f=>f+": $[ganancia]").join("\n")}
 

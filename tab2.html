@@ -439,7 +439,11 @@ function planSemana(ok){
   const avisos=[];
   const otras=cf.filter(x=>!dias.some(d=>d.getTime()===x.d.getTime())).map(x=>x.r.fecha);
   if(otras.length) avisos.push("Estos archivos son de otra semana y no los incluí en los botones: "+otras.join(", ")+".");
-  const faltan=dias.filter((d,i)=>!porDia[i]).map(fechaCorta);
+  // solo avisa los días que faltan DE LOS MESES CARGADOS: cada planilla lleva solo los días de su mes,
+  // así que los días del mes vecino no se esperan (se cargan cuando se cierra ese mes)
+  const mesDe=d=>d.getFullYear()*12+d.getMonth();
+  const mesesCargados=new Set(cf.map(x=>mesDe(x.d)));
+  const faltan=dias.filter((d,i)=>!porDia[i]&&mesesCargados.has(mesDe(d))).map(fechaCorta);
   if(faltan.length) avisos.push("Faltan los archivos de: "+faltan.join(", ")+".");
   // meses que toca la semana, en orden (ej. oct y nov si cruza)
   const meses=[];
@@ -460,7 +464,7 @@ function renderSemana(ok){
   const avisos=plan.avisos.slice();
   if(ok.some(r=>(r.advertencias||[]).length)) avisos.push("Revisá los archivos con punto amarillo: les faltó información y quedó en 0 (el detalle está en cada archivo).");
   av.innerHTML=avisos.join("<br>"); av.classList.toggle("show",avisos.length>0);
-  if(plan.cruza){
+  if(plan.grupos.length>1){
     const nota=document.createElement("div"); nota.className="guia";
     nota.innerHTML='<b>Esta semana cruza de mes.</b> Hacé los 3 pegados en cada planilla. Los días que no son de ese mes se pegan en 0 (quedan como el "-").';
     cont.appendChild(nota);
