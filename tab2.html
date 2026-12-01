@@ -153,6 +153,7 @@
       <input type="file" id="file" accept=".xlsx" multiple>
     </label>
     <div class="aviso" id="aviso"></div>
+    <div class="aviso" id="avisoDias"></div>
     <div class="files" id="files"></div>
   </div>
 
@@ -290,7 +291,7 @@ function render(){
   filesEl.querySelectorAll(".x").forEach(x=>x.onclick=()=>{registros.splice(+x.dataset.i,1);render();});
   const ok=registros.filter(r=>!r.error);
   if(ok.length){ out.classList.add("show"); renderBloques(ok); renderSemana(ok); document.getElementById("verifBox").classList.add("show"); }
-  else { out.classList.remove("show"); document.getElementById("verifBox").classList.remove("show"); }
+  else { out.classList.remove("show"); document.getElementById("verifBox").classList.remove("show"); document.getElementById("avisoDias").classList.remove("show"); }
 }
 
 function parseNums(txt){
@@ -348,34 +349,77 @@ function copiarUno(v,btn){ const o=btn.textContent; copiarTexto(String(Math.roun
 // --- Pegado semanal horizontal ---
 // patrón por día: [etiqueta, valor, separador vacío] = 3 columnas. 7 días de corrido.
 function fmtNum(v){ return v===""?"":Math.round(v); }
-function tsvBloqueSemana(ok){
+// Cada "slot" es un día de la semana (lunes→domingo): el registro del día, o null si ese día
+// NO va en esta planilla (es de otro mes, o falta el archivo). Un slot null se pega con 0.
+function valSlot(r,key){ return r?fmtNum(r.valores[key]||0):0; }
+function tsvBloqueSemana(slots){
   // 6 filas (Ventas..JIPINK) x 7 días; cada día aporta 3 columnas: etiqueta, valor, vacío
   const filas=BLOQUE6.map(et=>{
     const celdas=[];
-    ok.forEach(r=>{ celdas.push(et); celdas.push(fmtNum(r.valores[et]||0)); celdas.push(""); });
+    slots.forEach(r=>{ celdas.push(et); celdas.push(valSlot(r,et)); celdas.push(""); });
     return celdas.join("\t");
   });
   return filas.join("\n");
 }
-function tsvFilaSemana(label, key, ok){
+function tsvFilaSemana(label, key, slots){
   // 1 fila x 7 días: etiqueta, valor, vacío  (la etiqueta que se reescribe es la del Sheets)
   const celdas=[];
-  ok.forEach(r=>{ celdas.push(label); celdas.push(fmtNum(r.valores[key]||0)); celdas.push(""); });
+  slots.forEach(r=>{ celdas.push(label); celdas.push(valSlot(r,key)); celdas.push(""); });
   return celdas.join("\t");
+}
+
+// --- Semana → planillas por mes ---
+// Cada planilla (BALANCE | MES) solo lleva los días de su mes; los demás días de la semana van en 0.
+const MESES=["ENERO","FEBRERO","MARZO","ABRIL","MAYO","JUNIO","JULIO","AGOSTO","SEPTIEMBRE","OCTUBRE","NOVIEMBRE","DICIEMBRE"];
+function fechaDeReg(r){ const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(r.fecha)); return m?new Date(+m[3],+m[2]-1,+m[1]):null; }
+function fechaCorta(d){ return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0"); }
+function planSemana(ok){
+  const cf=ok.map(r=>({r,d:fechaDeReg(r)}));
+  // si algún archivo no trae fecha legible, se arma como antes: un solo grupo, en el orden cargado
+  if(cf.some(x=>!x.d)) return {grupos:[{titulo:"",slots:ok}],avisos:[],cruza:false};
+  const primero=new Date(Math.min(...cf.map(x=>x.d.getTime())));
+  const lunes=new Date(primero.getFullYear(),primero.getMonth(),primero.getDate()-((primero.getDay()+6)%7));
+  const dias=[0,1,2,3,4,5,6].map(i=>new Date(lunes.getFullYear(),lunes.getMonth(),lunes.getDate()+i));
+  const porDia=dias.map(d=>{ const x=cf.find(c=>c.d.getTime()===d.getTime()); return x?x.r:null; });
+  const avisos=[];
+  const otras=cf.filter(x=>!dias.some(d=>d.getTime()===x.d.getTime())).map(x=>x.r.fecha);
+  if(otras.length) avisos.push("Estos archivos son de otra semana y no los incluí en los botones: "+otras.join(", ")+".");
+  const faltan=dias.filter((d,i)=>!porDia[i]).map(fechaCorta);
+  if(faltan.length) avisos.push("Faltan los archivos de: "+faltan.join(", ")+".");
+  // meses que toca la semana, en orden (ej. oct y nov si cruza)
+  const meses=[];
+  dias.forEach((d,i)=>{ const k=d.getFullYear()*12+d.getMonth(); let g=meses.find(m=>m.k===k); if(!g){ g={k,mes:d.getMonth(),idx:[]}; meses.push(g); } g.idx.push(i); });
+  const grupos=meses.filter(g=>g.idx.some(i=>porDia[i])).map(g=>{
+    const a=dias[g.idx[0]], b=dias[g.idx[g.idx.length-1]];
+    return { titulo: meses.length>1 ? "BALANCE | "+MESES[g.mes]+" · "+(g.idx.length>1?"días "+fechaCorta(a)+" al "+fechaCorta(b):"día "+fechaCorta(a)) : "",
+             slots: dias.map((d,i)=>g.idx.includes(i)?porDia[i]:null) };
+  });
+  return {grupos,avisos,cruza:meses.length>1};
 }
 function renderSemana(ok){
   const cont=document.getElementById("semanaBtns"); if(!cont) return;
   cont.innerHTML="";
-  const defs=[
-    {n:"1", txt:"Ventas → JIPINK (toda la semana)", sub:"pegá en Ventas del lunes", get:()=>tsvBloqueSemana(ok)},
-    {n:"2", txt:"Facebook ADS (toda la semana)", sub:"pegá en Facebook ADS del lunes", get:()=>tsvFilaSemana("Facebook ADS","Facebook ADS",ok)},
-    {n:"3", txt:"Total envíos (toda la semana)", sub:"pegá en Total envíos del lunes", get:()=>tsvFilaSemana("Total envios","Total Envíos",ok)},
-  ];
-  defs.forEach(d=>{
-    const b=document.createElement("button"); b.className="semana-btn";
-    b.innerHTML=`<span class="n">${d.n}</span><span>Copiar ${d.txt}</span><span class="sub">${d.sub}</span>`;
-    b.onclick=e=>{ const btn=e.currentTarget; copiarTexto(d.get()).then(ok2=>{ const orig=btn.querySelector("span:nth-child(2)").textContent; btn.querySelector("span:nth-child(2)").textContent=ok2?"✓ Copiado — ahora pegá":"⚠ error"; setTimeout(()=>btn.querySelector("span:nth-child(2)").textContent=orig,1600); }); };
-    cont.appendChild(b);
+  const plan=planSemana(ok);
+  const av=document.getElementById("avisoDias");
+  av.innerHTML=plan.avisos.join("<br>"); av.classList.toggle("show",plan.avisos.length>0);
+  if(plan.cruza){
+    const nota=document.createElement("div"); nota.className="guia";
+    nota.innerHTML='<b>Esta semana cruza de mes.</b> Hacé los 3 pegados en cada planilla. Los días que no son de ese mes se pegan en 0 (quedan como el "-").';
+    cont.appendChild(nota);
+  }
+  plan.grupos.forEach(g=>{
+    if(g.titulo){ const t=document.createElement("div"); t.className="accion-tit"; t.textContent=g.titulo; cont.appendChild(t); }
+    const defs=[
+      {n:"1", txt:"Ventas → JIPINK (toda la semana)", sub:"pegá en Ventas del lunes", get:()=>tsvBloqueSemana(g.slots)},
+      {n:"2", txt:"Facebook ADS (toda la semana)", sub:"pegá en Facebook ADS del lunes", get:()=>tsvFilaSemana("Facebook ADS","Facebook ADS",g.slots)},
+      {n:"3", txt:"Total envíos (toda la semana)", sub:"pegá en Total envíos del lunes", get:()=>tsvFilaSemana("Total envios","Total Envíos",g.slots)},
+    ];
+    defs.forEach(d=>{
+      const b=document.createElement("button"); b.className="semana-btn";
+      b.innerHTML=`<span class="n">${d.n}</span><span>Copiar ${d.txt}</span><span class="sub">${d.sub}</span>`;
+      b.onclick=e=>{ const btn=e.currentTarget; copiarTexto(d.get()).then(ok2=>{ const orig=btn.querySelector("span:nth-child(2)").textContent; btn.querySelector("span:nth-child(2)").textContent=ok2?"✓ Copiado — ahora pegá":"⚠ error"; setTimeout(()=>btn.querySelector("span:nth-child(2)").textContent=orig,1600); }); };
+      cont.appendChild(b);
+    });
   });
 }
 
