@@ -58,6 +58,9 @@
   .file .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
   .file .dot.ok{background:var(--ok);box-shadow:0 0 0 3px var(--ok-bg)}
   .file .dot.err{background:var(--mal);box-shadow:0 0 0 3px var(--mal-bg)}
+  .file .dot.warn{background:var(--warn);box-shadow:0 0 0 3px var(--warn-bg)}
+  .file .name.w{white-space:normal}
+  .file .msg.w{color:var(--warn)}
   .file .fecha{font-weight:700;color:var(--ink);font-family:"IBM Plex Mono";font-size:13.5px}
   .file .name{color:var(--gris-suave);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
   .file .msg{color:var(--mal);font-size:12.5px}
@@ -176,6 +179,7 @@
       <div class="guia">Pegá el <b>Profit de cada día que muestra tu Sheets</b> (mismo orden, lunes a domingo). El semáforo lo compara contra la ganancia de la app y te marca si coincide.</div>
       <div class="verif-grid">
         <div class="verif-col">
+          <div id="mesVerif"></div>
           <label class="lbl">Profit de tu Sheets</label>
           <textarea id="profitInput" placeholder="Pegá la fila de Profit de tu planilla"></textarea>
           <button class="btn" id="verificar" style="margin-top:11px">Comparar</button>
@@ -232,33 +236,43 @@ function sheetRows(wb,name){ const ws=wb.Sheets[name]; return ws?XLSX.utils.shee
 function buscarResumen(rows,label){ for(const r of rows){ if(r[0]===label)return num(r[1]); } return null; }
 
 function procesar(wb,filename){
-  const reg={fecha:"",orden:null,valores:{},error:null};
+  // advertencias: cosas que faltan en el Excel y que quedarían en 0 sin avisar (el día igual se carga)
+  const reg={fecha:"",orden:null,valores:{},error:null,advertencias:[]};
+  const warn=t=>reg.advertencias.push(t);
   const porFecha=sheetRows(wb,"Por fecha");
   if(porFecha){ for(const r of porFecha){ const c=r[0];
     if(c&&/\d{2}\/\d{2}\/\d{4}/.test(String(c))){ reg.fecha=String(c); const[d,m,y]=String(c).split("/"); reg.orden=new Date(+y,+m-1,+d); break; }
     if(c instanceof Date){ const dd=String(c.getDate()).padStart(2,"0"),mm=String(c.getMonth()+1).padStart(2,"0"); reg.fecha=`${dd}/${mm}/${c.getFullYear()}`; reg.orden=c; break; } } }
-  if(!reg.fecha) reg.fecha=filename.replace(/\.xlsx$/i,"");
+  if(!reg.fecha){ reg.fecha=filename.replace(/\.xlsx$/i,"");
+    warn((porFecha?"No encontré la fecha dentro del archivo.":"Falta la hoja 'Por fecha'.")+" Usé el nombre del archivo como fecha, así que no sé a qué día de la semana corresponde."); }
   const resumen=sheetRows(wb,"Resumen");
   if(!resumen){ reg.error="No encontré la hoja 'Resumen'. ¿Es un reporte de rentabilidad?"; return reg; }
-  reg.valores["Ventas"]=buscarResumen(resumen,"Ventas")??0;
-  reg.valores["Facturación"]=buscarResumen(resumen,"Ingresos ($)")??0;
-  let productos=0; for(const r of resumen){ if(r[0]==="Productos"){ productos=num(r[1]); break; } }
-  reg.valores["Productos"]=productos;
+  const enResumen=label=>{ const v=buscarResumen(resumen,label); if(v===null) warn(`No encontré "${label}" en la hoja Resumen: quedó en 0.`); return v??0; };
+  reg.valores["Ventas"]=enResumen("Ventas");
+  reg.valores["Facturación"]=enResumen("Ingresos ($)");
+  reg.valores["Productos"]=enResumen("Productos");
   const comis=sheetRows(wb,"Comisiones"); let cp=0;
-  if(comis){ for(const r of comis){ if(r[0]==="Total"){ cp=num(r[5]); break; } } }
+  if(!comis) warn("Falta la hoja 'Comisiones': Costos x Pago quedó en 0.");
+  else{ let hay=false; for(const r of comis){ if(r[0]==="Total"){ cp=num(r[5]); hay=true; break; } }
+    if(!hay) warn("No encontré la fila 'Total' en Comisiones: Costos x Pago quedó en 0."); }
   reg.valores["Costos x Pago"]=cp;
   const env=sheetRows(wb,"Envíos"); let jv=0,ji=0,tot=0,enM=false;
-  if(env){ for(const r of env){ const m=r[0]?String(r[0]):"";
+  if(!env) warn("Falta la hoja 'Envíos': Ventas x jipink, JIPINK y Total envíos quedaron en 0.");
+  else{ let hayTot=false; for(const r of env){ const m=r[0]?String(r[0]):"";
     if(m.startsWith("Método de envío")){ enM=true; continue; }
-    if(m==="Totales"){ tot=num(r[5]); continue; }
-    if(enM&&m&&/jipink/i.test(m)){ jv+=num(r[1]); ji+=num(r[5]); } } }
+    if(m==="Totales"){ tot=num(r[5]); hayTot=true; continue; }
+    if(enM&&m&&/jipink/i.test(m)){ jv+=num(r[1]); ji+=num(r[5]); } }
+    if(!hayTot) warn("No encontré la fila 'Totales' en Envíos: Total envíos quedó en 0."); }
   reg.valores["Ventas x jipink"]=jv; reg.valores["JIPINK"]=ji; reg.valores["Total Envíos"]=tot;
   const pub=sheetRows(wb,"Publicidad"); let ads=0;
-  if(pub){ for(const r of pub){ const n=r[0]?String(r[0]):""; if(n&&!/EXCLUIDO/i.test(n)&&/meta\s*ads/i.test(n)) ads+=num(r[1]); } }
+  if(!pub) warn("Falta la hoja 'Publicidad': Facebook ADS quedó en 0.");
+  else{ for(const r of pub){ const n=r[0]?String(r[0]):""; if(n&&!/EXCLUIDO/i.test(n)&&/meta\s*ads/i.test(n)) ads+=num(r[1]); } }
   reg.valores["Facebook ADS"]=ads;
   // ganancia de la app (para verificación) - hoja Resumen fila "Ganancia ($)"
-  let ganApp=0; for(const r of resumen){ if(r[0]==="Ganancia ($)"){ ganApp=num(r[1]); break; } }
-  reg.valores["_ganancia_app"]=ganApp;
+  const ganApp=buscarResumen(resumen,"Ganancia ($)");
+  if(ganApp===null) warn('No encontré "Ganancia ($)" en la hoja Resumen: este día no se puede verificar.');
+  reg.valores["_ganancia_app"]=ganApp??0;
+  reg.sinGanancia=(ganApp===null);
   return reg;
 }
 
@@ -285,59 +299,100 @@ async function handleFiles(list){
 function render(){
   filesEl.innerHTML="";
   registros.forEach((r,i)=>{ const div=document.createElement("div"); div.className="file";
-    div.innerHTML=`<span class="dot ${r.error?'err':'ok'}"></span><span class="fecha">${r.fecha}</span>
-      <span class="name">${r.error?('<span class="msg">'+r.error+'</span>'):'listo'}</span><span class="x" data-i="${i}">✕</span>`;
+    const adv=r.advertencias||[];
+    const estado=r.error?'err':(adv.length?'warn':'ok');
+    const texto=r.error?('<span class="msg">'+r.error+'</span>'):(adv.length?('<span class="msg w">'+adv.join(" · ")+'</span>'):'listo');
+    div.innerHTML=`<span class="dot ${estado}"></span><span class="fecha">${r.fecha}</span>
+      <span class="name ${adv.length&&!r.error?'w':''}">${texto}</span><span class="x" data-i="${i}">✕</span>`;
     filesEl.appendChild(div); });
   filesEl.querySelectorAll(".x").forEach(x=>x.onclick=()=>{registros.splice(+x.dataset.i,1);render();});
   const ok=registros.filter(r=>!r.error);
-  if(ok.length){ out.classList.add("show"); renderBloques(ok); renderSemana(ok); document.getElementById("verifBox").classList.add("show"); }
-  else { out.classList.remove("show"); document.getElementById("verifBox").classList.remove("show"); document.getElementById("avisoDias").classList.remove("show"); }
+  if(ok.length){ out.classList.add("show"); renderBloques(ok); renderSemana(ok); renderMesVerif(ok); document.getElementById("verifBox").classList.add("show"); }
+  else { out.classList.remove("show"); document.getElementById("verifBox").classList.remove("show"); document.getElementById("avisoDias").classList.remove("show"); document.getElementById("mesVerif").innerHTML=""; }
 }
 
 function parseNums(txt){
+  // Lee los montos que pegaste, CON SIGNO (una pérdida como -$218.653 queda negativa).
   // Acepta pegado horizontal (tabs, con "Profit", "$", celdas vacías) o vertical.
-  // Formato AR: 1.720.152,03 -> punto = miles, coma = decimal.
-  // Estrategia: extraer cada token que parezca un monto (dígitos con . o ,), quedarse con la parte entera.
-  const tokens = txt.match(/\d[\d.,]*/g) || [];
+  // Formato AR: 1.720.152,03 -> punto = miles, coma = decimal. Los ceros cuentan (son casilleros reales).
   const nums = [];
-  for(const t of tokens){
-    // quitar separadores de miles (puntos) y cortar decimales (lo que sigue a la coma)
-    const entero = t.split(",")[0].replace(/\./g,"");
-    const n = parseInt(entero,10);
-    if(!isNaN(n) && n>0) nums.push(n); // ignora ceros sueltos y basura
+  const re = /(-|−|\()?[  ]*\$?[  ]*(-|−)?[  ]*(\d[\d.,]*)/g;   // el signo solo vale si está pegado al número (no de otra celda)
+  let m;
+  while((m = re.exec(txt)) !== null){
+    const n = parseFloat(m[3].replace(/\./g,"").replace(",","."));
+    if(isNaN(n)) continue;
+    nums.push((m[1] || m[2]) ? -n : n);
   }
   return nums;
 }
+
+// --- Verificación: cada Profit se compara con el día que le corresponde (por fecha) ---
+let mesVerif=0;   // qué planilla (mes) se está verificando cuando la semana cruza de mes
+const moneda=n=>(n<0?"-":"")+"$"+Math.abs(n).toLocaleString("es-AR");
+function fechaLarga(d){ return fechaCorta(d)+"/"+d.getFullYear(); }
+function renderMesVerif(ok){
+  const cont=document.getElementById("mesVerif"); cont.innerHTML="";
+  const plan=planSemana(ok);
+  if(!plan.dias || plan.grupos.length<2){ mesVerif=0; return; }   // semana de un solo mes: no hay nada que elegir
+  if(mesVerif>=plan.grupos.length) mesVerif=0;
+  const lbl=document.createElement("label"); lbl.className="lbl"; lbl.textContent="¿De qué planilla es el Profit?"; cont.appendChild(lbl);
+  const fila=document.createElement("div"); fila.className="barra"; fila.style.margin="0 0 16px"; cont.appendChild(fila);
+  plan.grupos.forEach((g,i)=>{
+    const b=document.createElement("button"); b.className=(i===mesVerif)?"btn":"btn ghost"; b.textContent="BALANCE | "+MESES[g.mes];
+    b.onclick=()=>{ mesVerif=i; renderMesVerif(ok); if(document.getElementById("profitInput").value.trim()) verificar(); };
+    fila.appendChild(b);
+  });
+}
+function avisoVerif(txt){ document.getElementById("semaforo").innerHTML=`<div style="padding:12px 15px;border-radius:8px;background:#faf3dd;color:#8a6d1f;font-size:13px;font-weight:600">${txt}</div>`; }
 function verificar(){
   const ok=registros.filter(r=>!r.error);
-  const profits=parseNums(document.getElementById("profitInput").value);
+  const montos=parseNums(document.getElementById("profitInput").value);
   const cont=document.getElementById("semaforo");
-  if(profits.length!==ok.length){
-    cont.innerHTML=`<div style="padding:12px 15px;border-radius:8px;background:#faf3dd;color:#8a6d1f;font-size:13px;font-weight:600">Encontré ${profits.length} número(s) en lo que pegaste, pero hay ${ok.length} día(s) cargado(s). Revisá que pegues exactamente los ${ok.length} Profit, en orden lunes→domingo.</div>`;
-    return;
+  const plan=planSemana(ok);
+  let items=[];   // un renglón por día del mes: {fecha, reg (o null si no hay archivo), mio}
+  if(!plan.dias){
+    // algún archivo sin fecha legible: se compara en el orden cargado, como antes
+    if(montos.length!==ok.length){ avisoVerif(`Encontré ${montos.length} número(s) en lo que pegaste, pero hay ${ok.length} día(s) cargado(s). Revisá que pegues exactamente los ${ok.length} Profit, en orden lunes→domingo.`); return; }
+    items=ok.map((r,i)=>({fecha:r.fecha,reg:r,mio:montos[i]}));
+  } else {
+    const g=plan.grupos[Math.min(mesVerif,plan.grupos.length-1)];
+    const enMes=g.idx;                                   // posiciones lunes→domingo que son de este mes
+    const cargados=enMes.filter(i=>plan.porDia[i]);      // y de esas, las que tienen archivo
+    let pos;
+    if(montos.length===7) pos=[0,1,2,3,4,5,6];           // pegaste los 7 casilleros de la semana
+    else if(montos.length===enMes.length) pos=enMes;     // pegaste solo los días de este mes
+    else if(montos.length===cargados.length) pos=cargados;
+    else{
+      avisoVerif(`Encontré ${montos.length} número(s) en lo que pegaste. Pegá el Profit de los 7 días (lunes a domingo)`+(enMes.length===1?` o solo el del ${fechaCorta(plan.dias[enMes[0]])} (el único día de ${MESES[g.mes]})`:(enMes.length!==7?` o solo el de los ${enMes.length} días de ${MESES[g.mes]}`:""))+".");
+      return;
+    }
+    pos.forEach((p,k)=>{ if(enMes.includes(p)) items.push({fecha:fechaLarga(plan.dias[p]),reg:plan.porDia[p],mio:montos[k]}); });
   }
   let html='<label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;color:var(--gris)">Resultado</label>';
-  let todosOk=true;
-  ok.forEach((r,i)=>{
-    const app=Math.round(r.valores["_ganancia_app"]||0);
-    const mio=profits[i];
+  let todosOk=true, filas=0;
+  items.forEach(it=>{
+    const r=it.reg, mio=Math.round(it.mio);
     let estado, color, bg, detalle;
-    if(mio===null||mio===undefined){ estado="falta"; color="#8a6d1f"; bg="#faf3dd"; detalle="pegá el Profit"; todosOk=false; }
+    if(!r){
+      if(mio===0) return;   // casillero vacío en tu planilla y sin archivo: no hay nada que comparar
+      estado="✕ falta archivo"; color="#7a2020"; bg="#f6e4e2"; detalle="tu planilla tiene "+moneda(mio)+" pero no cargaste el Excel de este día"; todosOk=false;
+    }
+    else if(r.sinGanancia){ estado="falta"; color="#8a6d1f"; bg="#faf3dd"; detalle="el Excel no trae la ganancia: no se puede verificar"; todosOk=false; }
     else{
+      const app=Math.round(r.valores["_ganancia_app"]||0);
       const dif=Math.abs(app-mio);
       if(dif<=3){ estado="✓ coincide"; color="#28503a"; bg="#e3f0e8"; detalle= dif===0?"":"dif $"+dif; }
       else if(dif<=7){ estado="≈ casi"; color="#8a6d1f"; bg="#faf3dd"; detalle="dif $"+dif+" (redondeo)"; }
-      else{ estado="✕ revisar"; color="#7a2020"; bg="#f6e4e2"; detalle="app $"+app.toLocaleString("es-AR")+" vs vos $"+mio.toLocaleString("es-AR"); todosOk=false; }
-      if(dif>7) todosOk=false;
+      else{ estado="✕ revisar"; color="#7a2020"; bg="#f6e4e2"; detalle="app "+moneda(app)+" vs vos "+moneda(mio); todosOk=false; }
     }
+    filas++;
     html+=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:${bg};border-radius:8px;padding:9px 13px;margin-bottom:6px;font-size:13px">
-      <span style="font-weight:700;color:var(--azul)">${r.fecha}</span>
+      <span style="font-weight:700;color:var(--azul)">${it.fecha}</span>
       <span style="color:${color};font-weight:700">${estado}</span>
       <span style="color:${color};font-size:12px;flex:1;text-align:right">${detalle}</span></div>`;
   });
-  if(ok.length && profits.filter(p=>p!==null).length>=ok.length){
-    html+=`<div style="margin-top:10px;padding:11px 14px;border-radius:8px;font-weight:700;text-align:center;background:${todosOk?'#e3f0e8':'#f6e4e2'};color:${todosOk?'#28503a':'#7a2020'}">${todosOk?'✓ Todo coincide — semana perfecta':'✕ Hay días para revisar'}</div>`;
-  }
+  if(!filas){ avisoVerif("No hay días para comparar con lo que pegaste."); return; }
+  html+=`<div style="margin-top:10px;padding:11px 14px;border-radius:8px;font-weight:700;text-align:center;background:${todosOk?'#e3f0e8':'#f6e4e2'};color:${todosOk?'#28503a':'#7a2020'}">${todosOk?'✓ Todo coincide — semana perfecta':'✕ Hay días para revisar'}</div>`;
   cont.innerHTML=html;
 }
 
@@ -376,7 +431,7 @@ function fechaCorta(d){ return String(d.getDate()).padStart(2,"0")+"/"+String(d.
 function planSemana(ok){
   const cf=ok.map(r=>({r,d:fechaDeReg(r)}));
   // si algún archivo no trae fecha legible, se arma como antes: un solo grupo, en el orden cargado
-  if(cf.some(x=>!x.d)) return {grupos:[{titulo:"",slots:ok}],avisos:[],cruza:false};
+  if(cf.some(x=>!x.d)) return {grupos:[{titulo:"",slots:ok}],avisos:[],cruza:false,dias:null,porDia:null};
   const primero=new Date(Math.min(...cf.map(x=>x.d.getTime())));
   const lunes=new Date(primero.getFullYear(),primero.getMonth(),primero.getDate()-((primero.getDay()+6)%7));
   const dias=[0,1,2,3,4,5,6].map(i=>new Date(lunes.getFullYear(),lunes.getMonth(),lunes.getDate()+i));
@@ -392,16 +447,19 @@ function planSemana(ok){
   const grupos=meses.filter(g=>g.idx.some(i=>porDia[i])).map(g=>{
     const a=dias[g.idx[0]], b=dias[g.idx[g.idx.length-1]];
     return { titulo: meses.length>1 ? "BALANCE | "+MESES[g.mes]+" · "+(g.idx.length>1?"días "+fechaCorta(a)+" al "+fechaCorta(b):"día "+fechaCorta(a)) : "",
-             slots: dias.map((d,i)=>g.idx.includes(i)?porDia[i]:null) };
+             slots: dias.map((d,i)=>g.idx.includes(i)?porDia[i]:null),
+             idx:g.idx, mes:g.mes };
   });
-  return {grupos,avisos,cruza:meses.length>1};
+  return {grupos,avisos,cruza:meses.length>1,dias,porDia};
 }
 function renderSemana(ok){
   const cont=document.getElementById("semanaBtns"); if(!cont) return;
   cont.innerHTML="";
   const plan=planSemana(ok);
   const av=document.getElementById("avisoDias");
-  av.innerHTML=plan.avisos.join("<br>"); av.classList.toggle("show",plan.avisos.length>0);
+  const avisos=plan.avisos.slice();
+  if(ok.some(r=>(r.advertencias||[]).length)) avisos.push("Revisá los archivos con punto amarillo: les faltó información y quedó en 0 (el detalle está en cada archivo).");
+  av.innerHTML=avisos.join("<br>"); av.classList.toggle("show",avisos.length>0);
   if(plan.cruza){
     const nota=document.createElement("div"); nota.className="guia";
     nota.innerHTML='<b>Esta semana cruza de mes.</b> Hacé los 3 pegados en cada planilla. Los días que no son de ese mes se pegan en 0 (quedan como el "-").';
