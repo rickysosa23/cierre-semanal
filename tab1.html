@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Generar prompt · iFusion</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --noche:#0e1826; --ink:#131a21; --azul:#2f6df0; --azul-hi:#4f8bff; --azul-deep:#1c4fc4;
+    --azul-luz:#eaf1fb; --azul-glow:rgba(79,139,255,.35);
+    --panel:#ffffff; --lienzo:#f4f7fb; --linea:#e3e9f1; --gris:#5f6b76; --gris-suave:#8a95a0;
+    --ok:#1f7a4d; --sombra:0 1px 2px rgba(14,24,38,.05), 0 6px 20px rgba(14,24,38,.06);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Inter",system-ui,sans-serif;
+    background:radial-gradient(1200px 500px at 50% -10%, #1a2c47 0%, transparent 60%),linear-gradient(180deg,var(--noche) 0%,#0b1420 100%);
+    background-attachment:fixed;color:var(--ink);line-height:1.55;padding:0 24px 80px;-webkit-font-smoothing:antialiased;min-height:100vh}
+  .wrap{max-width:760px;margin:0 auto}
+  .lede{padding:32px 0 22px}
+  .kick{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--azul-hi);font-weight:700}
+  .kick::before{content:"";width:18px;height:1.5px;background:var(--azul-hi)}
+  h1{font-family:"Sora";font-size:29px;font-weight:800;letter-spacing:-.025em;margin-top:10px;line-height:1.1;color:#fff}
+  .lede p{color:#9fb2cc;margin-top:9px;font-size:14.5px;max-width:640px}
+
+  .card{margin-top:24px;background:var(--panel);border:1px solid var(--linea);border-radius:16px;padding:24px;box-shadow:0 8px 30px rgba(14,24,38,.25)}
+  .lbl{display:block;font-size:12px;font-weight:700;margin-bottom:9px;color:var(--gris);text-transform:uppercase;letter-spacing:.05em}
+  input[type=date]{width:100%;padding:14px 16px;border:1px solid var(--linea);border-radius:12px;font-size:16px;font-family:"IBM Plex Mono";color:var(--ink);background:var(--lienzo)}
+  input[type=date]:focus{outline:none;border-color:var(--azul);box-shadow:0 0 0 3px rgba(47,109,240,.15)}
+  .hint{font-size:12.5px;color:var(--gris-suave);margin-top:7px}
+  .dias{margin-top:18px;display:flex;flex-wrap:wrap;gap:7px}
+  .dias.vacio{display:none}
+  .dia{background:var(--azul-luz);border:1px solid #d3e2ef;color:#2b4a63;border-radius:8px;padding:6px 12px;font-size:12.5px;font-weight:600;font-family:"IBM Plex Mono"}
+
+  .promptbox{margin-top:22px}
+  .promptbox .lbl{color:#c7d6ea}
+  textarea{width:100%;min-height:280px;padding:18px;border:1px solid var(--linea);border-radius:14px;font-family:"IBM Plex Mono";font-size:12.5px;line-height:1.65;color:var(--ink);background:var(--panel);resize:vertical;box-shadow:var(--sombra)}
+  textarea:focus{outline:none;border-color:var(--azul);box-shadow:0 0 0 3px rgba(47,109,240,.15)}
+
+  .barra{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:16px}
+  .btn{background:linear-gradient(135deg,var(--azul),var(--azul-deep));color:#fff;border:none;border-radius:12px;padding:14px 28px;font-size:15px;font-weight:700;cursor:pointer;transition:.16s ease;font-family:"Sora";box-shadow:0 4px 14px var(--azul-glow)}
+  .btn:hover{transform:translateY(-2px);box-shadow:0 8px 24px var(--azul-glow)}
+  .btn:disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:none}
+  .ok{font-size:14px;color:#7ee3a8;font-weight:600}
+
+  .pasos{margin-top:24px;padding:18px 20px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:14px;font-size:13px;color:#9fb2cc}
+  .pasos b{color:#eaf1fb;font-family:"Sora";font-size:13.5px}
+  .pasos ol{margin:10px 0 0 4px;list-style:none;counter-reset:p;display:flex;flex-direction:column;gap:7px}
+  .pasos li{counter-increment:p;padding-left:30px;position:relative}
+  .pasos li::before{content:counter(p);position:absolute;left:0;top:0;width:20px;height:20px;background:rgba(79,139,255,.15);color:var(--azul-hi);border-radius:6px;display:grid;place-items:center;font-size:11px;font-weight:700;font-family:"IBM Plex Mono"}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="lede">
+    <span class="kick">Exportación semanal</span>
+    <h1>Generar prompt</h1>
+    <p>Elegí el lunes de la semana. Armo la instrucción de los 7 días para pegarle a Claude en Chrome, que baja los reportes y anota la ganancia diaria.</p>
+  </div>
+  <div class="card">
+    <label class="lbl" for="inicio">Primer día de la semana (lunes)</label>
+    <input type="date" id="inicio">
+    <div class="hint">Toma ese día y los 6 siguientes — de lunes a domingo.</div>
+    <div class="dias vacio" id="dias"></div>
+  </div>
+  <div class="promptbox">
+    <label class="lbl" for="prompt">Prompt listo para copiar</label>
+    <textarea id="prompt" readonly placeholder="Elegí la fecha de arriba y el prompt aparece acá."></textarea>
+    <div class="barra">
+      <button class="btn" id="copiar" disabled>Copiar prompt</button>
+      <span class="ok" id="ok" style="display:none">Copiado — pegáselo a Claude en Chrome</span>
+    </div>
+  </div>
+  <div class="pasos">
+    <b>Cómo usarlo</b>
+    <ol>
+      <li>Elegí la fecha del lunes.</li>
+      <li>Tocá "Copiar prompt".</li>
+      <li>Abrí EstadísticasNube en Rentabilidad → General.</li>
+      <li>Pegále el prompt a Claude en Chrome y dejalo trabajar.</li>
+      <li>Al terminar, revisá que estén los 7 archivos antes de cargarlos.</li>
+    </ol>
+  </div>
+</div>
+<script>
+function copiarTexto(texto){
+  return new Promise((resolve)=>{
+    // método moderno
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(texto).then(()=>resolve(true)).catch(()=>fallback());
+    } else { fallback(); }
+    function fallback(){
+      try{
+        const ta=document.createElement("textarea");
+        ta.value=texto; ta.style.position="fixed"; ta.style.opacity="0";
+        document.body.appendChild(ta); ta.focus(); ta.select();
+        const okc=document.execCommand("copy");
+        document.body.removeChild(ta); resolve(okc);
+      }catch(e){ resolve(false); }
+    }
+  });
+}
+
+const inicio=document.getElementById("inicio");
+const diasEl=document.getElementById("dias");
+const promptEl=document.getElementById("prompt");
+const btn=document.getElementById("copiar");
+const ok=document.getElementById("ok");
+
+function fmt(d){
+  const dd=String(d.getDate()).padStart(2,"0");
+  const mm=String(d.getMonth()+1).padStart(2,"0");
+  return `${dd}/${mm}/${d.getFullYear()}`;
+}
+
+function armar(){
+  ok.style.display="none";
+  if(!inicio.value){ promptEl.value=""; btn.disabled=true; diasEl.className="dias vacio"; return; }
+  const [y,m,d]=inicio.value.split("-").map(Number);
+  const base=new Date(y,m-1,d);
+  const fechas=[];
+  for(let i=0;i<7;i++){ const f=new Date(base); f.setDate(base.getDate()+i); fechas.push(fmt(f)); }
+
+  // chips
+  diasEl.className="dias";
+  diasEl.innerHTML=fechas.map(f=>`<span class="dia">${f}</span>`).join("");
+
+  const lista=fechas.join(", ");
+  promptEl.value=
+`Estoy en EstadísticasNube, en la sección Rentabilidad → General. Necesito que, para cada uno de estos 7 días, uno por uno, exportes un Excel Y me anotes la ganancia del día: ${lista}.
+
+Para CADA día repetí exactamente estos pasos:
+
+1. Abrí el selector haciendo clic en el botón "Período" (abajo a la izquierda).
+2. En el campo "Desde:" hacé clic y en el mini-calendario elegí el día objetivo.
+3. En el campo "Hasta:" hacé clic y elegí EL MISMO día objetivo.
+4. Verificá que "Desde" y "Hasta" muestren la misma fecha exacta antes de continuar. Si no coinciden, corregilas.
+5. Hacé clic en "Aplicar".
+6. Esperá a que la página termine de recargar (verificá que abajo a la izquierda el "Período" muestre el día correcto).
+7. En el bloque "Resumen del período", leé el valor del recuadro "Ganancia" y anotalo para este día. (Es el número que tenés que registrar; NO uses el gráfico de barras.)
+8. Hacé clic en "Exportar datos" (arriba a la derecha).
+9. En el cartel que aparece, hacé clic en "Exportar a Excel".
+10. Esperá a que se descargue el archivo antes de pasar al siguiente día.
+
+Hacé los 7 días en orden. Al terminar, devolveme dos cosas:
+(a) cuántos archivos descargaste (deberían ser 7) y si alguno falló.
+(b) la lista de ganancias diarias en este formato exacto, para que yo la compare con mi planilla:
+${fechas.map(f=>f+": $[ganancia]").join("\n")}
+
+Leé cada ganancia exacta del recuadro, sin redondear ni inventar.`;
+  btn.disabled=false;
+}
+
+inicio.addEventListener("change",armar);
+inicio.addEventListener("input",armar);
+
+btn.onclick=()=>{
+  copiarTexto(promptEl.value).then((exito)=>{
+    if(exito){ ok.style.display="inline"; setTimeout(()=>ok.style.display="none",4000); }
+    else { promptEl.focus(); promptEl.select(); alert("No pude copiar solo. El texto ya está seleccionado: apretá Ctrl+C (o Cmd+C)."); }
+  });
+};
+</script>
+</body>
+</html>

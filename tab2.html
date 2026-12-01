@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cargar y verificar · iFusion</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --noche:#0e1826; --noche2:#13203247; --ink:#131a21; --azul:#2f6df0; --azul-hi:#4f8bff;
+    --azul-deep:#1c4fc4; --azul-luz:#eaf1fb; --azul-glow:rgba(79,139,255,.35);
+    --panel:#ffffff; --lienzo:#f4f7fb; --linea:#e3e9f1; --linea2:#eef2f7;
+    --gris:#5f6b76; --gris-suave:#8a95a0;
+    --ok:#1f7a4d; --ok-bg:#e8f4ee; --warn:#8a6a1a; --warn-bg:#faf3df; --mal:#a5342e; --mal-bg:#f8e8e6;
+    --sombra:0 1px 2px rgba(14,24,38,.05), 0 6px 20px rgba(14,24,38,.06);
+    --sombra-alta:0 4px 8px rgba(14,24,38,.08), 0 16px 40px rgba(14,24,38,.12);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Inter",system-ui,sans-serif;
+    background:
+      radial-gradient(1200px 500px at 50% -10%, #1a2c47 0%, transparent 60%),
+      linear-gradient(180deg, var(--noche) 0%, #0b1420 100%);
+    background-attachment:fixed;
+    color:var(--ink);line-height:1.55;padding:0 24px 90px;-webkit-font-smoothing:antialiased;min-height:100vh}
+  .wrap{max-width:960px;margin:0 auto}
+
+  /* Encabezado sobre el fondo oscuro */
+  .lede{padding:32px 0 24px}
+  .kick{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--azul-hi);font-weight:700}
+  .kick::before{content:"";width:18px;height:1.5px;background:var(--azul-hi)}
+  h1{font-family:"Sora";font-size:30px;font-weight:800;letter-spacing:-.025em;margin-top:10px;line-height:1.1;color:#fff}
+  .lede p{color:#9fb2cc;margin-top:9px;font-size:14.5px;max-width:680px}
+
+  .step{margin-top:26px}
+  .step-h{display:flex;align-items:baseline;gap:12px;margin-bottom:15px}
+  .step-n{font-family:"Sora";font-size:13px;font-weight:700;color:var(--azul-hi);
+    border:1.5px solid rgba(79,139,255,.5);border-radius:6px;padding:1px 8px}
+  .step-h h2{font-family:"Sora";font-size:18px;font-weight:700;letter-spacing:-.01em;color:#eaf1fb}
+
+  /* Paneles claros que flotan sobre el fondo oscuro */
+  .drop{display:block;width:100%;border:1.5px dashed rgba(79,139,255,.45);border-radius:16px;
+    background:rgba(255,255,255,.04);padding:38px 24px;text-align:center;cursor:pointer;transition:.18s ease}
+  .drop:hover,.drop.hot{background:rgba(79,139,255,.1);border-color:var(--azul-hi)}
+  .drop .ic{width:44px;height:44px;margin:0 auto 12px;border-radius:12px;background:rgba(79,139,255,.15);
+    display:grid;place-items:center}
+  .drop .ic svg{width:22px;height:22px;stroke:var(--azul-hi)}
+  .drop .big{font-size:16px;font-weight:600;font-family:"Sora";color:#eaf1fb}
+  .drop .small{color:#8298b5;font-size:13.5px;margin-top:5px}
+  input[type=file]{display:none}
+
+  .files{margin-top:14px;display:flex;flex-direction:column;gap:7px}
+  .file{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--linea);
+    border-radius:11px;padding:11px 15px;font-size:14px;box-shadow:var(--sombra)}
+  .file .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+  .file .dot.ok{background:var(--ok);box-shadow:0 0 0 3px var(--ok-bg)}
+  .file .dot.err{background:var(--mal);box-shadow:0 0 0 3px var(--mal-bg)}
+  .file .fecha{font-weight:700;color:var(--ink);font-family:"IBM Plex Mono";font-size:13.5px}
+  .file .name{color:var(--gris-suave);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+  .file .msg{color:var(--mal);font-size:12.5px}
+  .file .x{cursor:pointer;color:var(--gris-suave);font-weight:600;padding:0 4px;font-size:16px;line-height:1}
+  .file .x:hover{color:var(--mal)}
+
+  .aviso{background:var(--mal-bg);border:1px solid #eccfcc;color:var(--mal);
+    border-radius:11px;padding:12px 15px;margin-top:13px;font-size:13.5px;display:none}
+  .aviso.show{display:block}
+  .out{margin-top:16px;display:none}
+  .out.show{display:block}
+
+  .guia{padding:15px 18px;background:rgba(79,139,255,.08);border:1px solid rgba(79,139,255,.25);
+    border-radius:12px;font-size:13.5px;color:#c7d6ea;margin-bottom:20px;line-height:1.7}
+  .guia b{color:#fff}
+
+  /* ===== LOS 3 BOTONES: protagonistas ===== */
+  .accion-tit{font-family:"Sora";font-size:13px;font-weight:700;color:var(--azul-hi);
+    text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px;display:flex;align-items:center;gap:9px}
+  .accion-tit::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(79,139,255,.4),transparent)}
+  .semana-btns{display:flex;flex-direction:column;gap:12px;margin-bottom:26px}
+  .semana-btn{
+    background:linear-gradient(135deg, var(--azul) 0%, var(--azul-deep) 100%);
+    color:#fff;border:none;border-radius:15px;padding:20px 22px;font-size:16px;font-weight:700;
+    cursor:pointer;font-family:"Sora";transition:.18s ease;text-align:left;
+    display:flex;align-items:center;gap:16px;
+    box-shadow:0 4px 14px var(--azul-glow), 0 1px 0 rgba(255,255,255,.15) inset;
+    position:relative;overflow:hidden}
+  .semana-btn::after{content:"";position:absolute;inset:0;
+    background:linear-gradient(135deg,rgba(255,255,255,.14),transparent 45%);pointer-events:none}
+  .semana-btn:hover{transform:translateY(-2px);box-shadow:0 8px 26px var(--azul-glow), 0 1px 0 rgba(255,255,255,.2) inset}
+  .semana-btn:active{transform:translateY(0)}
+  .semana-btn .n{background:rgba(255,255,255,.22);color:#fff;width:36px;height:36px;border-radius:11px;
+    display:grid;place-items:center;font-size:17px;font-weight:800;flex-shrink:0;
+    box-shadow:0 1px 0 rgba(255,255,255,.25) inset}
+  .semana-btn .sub{font-weight:500;font-size:12.5px;color:rgba(255,255,255,.75);margin-left:auto;
+    font-family:"IBM Plex Mono";text-align:right}
+
+  /* Tarjetas de días: referencia secundaria, apagadas */
+  .ref-tit{font-size:12px;font-weight:600;color:#7d92ae;text-transform:uppercase;letter-spacing:.06em;margin-bottom:12px}
+  .bloques{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;opacity:.92}
+  .bloque{background:var(--panel);border:1px solid var(--linea);border-radius:13px;overflow:hidden;box-shadow:var(--sombra)}
+  .bloque h3{background:var(--lienzo);color:var(--ink);font-size:12.5px;padding:9px 14px;font-weight:700;
+    font-family:"IBM Plex Mono";border-bottom:1px solid var(--linea)}
+  .bloque .fila{display:flex;justify-content:space-between;padding:6px 14px;font-size:12px;border-bottom:1px solid var(--linea2)}
+  .bloque .fila.formula{color:var(--gris-suave);background:var(--lienzo);font-style:italic}
+  .bloque .fila.aparte{background:var(--azul-luz)}
+  .bloque .fila .k{color:var(--gris)}
+  .bloque .fila .v{font-weight:700;font-family:"IBM Plex Mono";font-size:12px}
+
+  /* Verificación */
+  .verif-grid{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+  .verif-col{flex:1;min-width:250px}
+  .lbl{display:block;font-size:12px;font-weight:700;margin-bottom:8px;color:#c7d6ea;
+    text-transform:uppercase;letter-spacing:.05em}
+  textarea{width:100%;padding:14px;border:1px solid var(--linea);border-radius:12px;
+    font-family:"IBM Plex Mono";font-size:12.5px;line-height:1.7;color:var(--ink);background:var(--panel);
+    resize:vertical;box-shadow:var(--sombra)}
+  textarea:focus{outline:none;border-color:var(--azul);box-shadow:0 0 0 3px rgba(47,109,240,.15)}
+  #profitInput{min-height:190px}
+
+  .btn{background:#fff;color:var(--ink);border:none;border-radius:11px;padding:13px 22px;
+    font-size:14.5px;font-weight:600;cursor:pointer;transition:.16s ease;font-family:"Inter";box-shadow:var(--sombra)}
+  .btn:hover{background:var(--azul);color:#fff;transform:translateY(-1px)}
+  .btn.ghost{background:transparent;color:#c7d6ea;border:1px solid rgba(255,255,255,.2);box-shadow:none}
+  .btn.ghost:hover{border-color:var(--azul-hi);color:#fff;background:rgba(79,139,255,.12)}
+  .barra{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px}
+
+  .leyenda{margin-top:24px;padding:18px 20px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
+    border-radius:14px;font-size:13px;color:#9fb2cc}
+  .leyenda b{color:#eaf1fb;font-family:"Sora";font-size:13.5px}
+  .leyenda ul{margin:10px 0 0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:5px 20px}
+  .leyenda li{padding-left:14px;position:relative}
+  .leyenda li::before{content:"";position:absolute;left:0;top:9px;width:5px;height:5px;border-radius:50%;background:var(--azul-hi)}
+  .leyenda li b{font-family:"Inter";font-size:13px;color:#c7d6ea}
+  @media(max-width:560px){.leyenda ul{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="lede">
+    <span class="kick">Cierre semanal</span>
+    <h1>Cargar y verificar</h1>
+    <p>Soltá los reportes diarios de EstadísticasNube. Convierto la semana en 3 pegados listos para tu planilla, con JIPINK y Total Envíos ya sumados.</p>
+  </div>
+
+  <div class="step">
+    <div class="step-h"><span class="step-n">01</span><h2>Soltá los archivos de la semana</h2></div>
+    <label class="drop" id="drop">
+      <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
+      <div class="big">Arrastrá los .xlsx o hacé clic para elegirlos</div>
+      <div class="small">Uno por día. Podés soltar los 7 de la semana juntos.</div>
+      <input type="file" id="file" accept=".xlsx" multiple>
+    </label>
+    <div class="aviso" id="aviso"></div>
+    <div class="files" id="files"></div>
+  </div>
+
+  <div class="out" id="out">
+    <div class="step">
+      <div class="step-h"><span class="step-n">02</span><h2>Copiá y pegá en el Sheets</h2></div>
+      <div id="modoA">
+        <div class="guia"><b>3 pegados llenan toda la semana</b> — ninguno pisa fórmulas. Tocá cada botón y pegá con Ctrl+V en la celda del <b>lunes</b> que se indica.</div>
+        <div class="accion-tit">Acción principal</div>
+        <div class="semana-btns" id="semanaBtns"></div>
+        <div class="ref-tit">Referencia · los números por día</div>
+        <div class="bloques" id="bloques"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="out" id="verifBox">
+    <div class="step">
+      <div class="step-h"><span class="step-n">03</span><h2>Verificar contra tu planilla</h2></div>
+      <div class="guia">Pegá el <b>Profit de cada día que muestra tu Sheets</b> (mismo orden, lunes a domingo). El semáforo lo compara contra la ganancia de la app y te marca si coincide.</div>
+      <div class="verif-grid">
+        <div class="verif-col">
+          <label class="lbl">Profit de tu Sheets</label>
+          <textarea id="profitInput" placeholder="Pegá la fila de Profit de tu planilla"></textarea>
+          <button class="btn" id="verificar" style="margin-top:11px">Comparar</button>
+        </div>
+        <div class="verif-col">
+          <div id="semaforo"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="barra"><button class="btn ghost" id="limpiar">Empezar de nuevo</button></div>
+
+  <div class="leyenda">
+    <b>De dónde sale cada número</b>
+    <ul>
+      <li><b>Ventas</b> · total de ventas del día</li>
+      <li><b>Ventas x jipink</b> · ventas enviadas por Jipink</li>
+      <li><b>Facturación</b> · ingresos del día</li>
+      <li><b>Productos</b> · costo de productos</li>
+      <li><b>Costos x Pago</b> · comisiones / financieros</li>
+      <li><b>JIPINK</b> · métodos de envío "Jipink"</li>
+      <li><b>Facebook ADS</b> · Meta Ads (ignora EXCLUIDO)</li>
+      <li><b>Total envíos</b> · incluye Nube, Jipink y LLEGA HOY</li>
+    </ul>
+  </div>
+</div>
+<script>
+function copiarTexto(texto){
+  return new Promise((resolve)=>{
+    // método moderno
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(texto).then(()=>resolve(true)).catch(()=>fallback());
+    } else { fallback(); }
+    function fallback(){
+      try{
+        const ta=document.createElement("textarea");
+        ta.value=texto; ta.style.position="fixed"; ta.style.opacity="0";
+        document.body.appendChild(ta); ta.focus(); ta.select();
+        const okc=document.execCommand("copy");
+        document.body.removeChild(ta); resolve(okc);
+      }catch(e){ resolve(false); }
+    }
+  });
+}
+
+const BLOQUE6=["Ventas","Ventas x jipink","Facturación","Productos","Costos x Pago","JIPINK"];
+const COLS=["Fecha","Ventas","Ventas x jipink","Facturación","Productos","Costos x Pago","JIPINK","Facebook ADS","Total Envíos"];
+let registros=[];
+
+function num(v){ if(v===null||v===undefined||v==="")return 0; if(typeof v==="number")return v;
+  const n=parseFloat(String(v).replace(/[^\d.-]/g,"")); return isNaN(n)?0:n; }
+function sheetRows(wb,name){ const ws=wb.Sheets[name]; return ws?XLSX.utils.sheet_to_json(ws,{header:1,defval:null}):null; }
+function buscarResumen(rows,label){ for(const r of rows){ if(r[0]===label)return num(r[1]); } return null; }
+
+function procesar(wb,filename){
+  const reg={fecha:"",orden:null,valores:{},error:null};
+  const porFecha=sheetRows(wb,"Por fecha");
+  if(porFecha){ for(const r of porFecha){ const c=r[0];
+    if(c&&/\d{2}\/\d{2}\/\d{4}/.test(String(c))){ reg.fecha=String(c); const[d,m,y]=String(c).split("/"); reg.orden=new Date(+y,+m-1,+d); break; }
+    if(c instanceof Date){ const dd=String(c.getDate()).padStart(2,"0"),mm=String(c.getMonth()+1).padStart(2,"0"); reg.fecha=`${dd}/${mm}/${c.getFullYear()}`; reg.orden=c; break; } } }
+  if(!reg.fecha) reg.fecha=filename.replace(/\.xlsx$/i,"");
+  const resumen=sheetRows(wb,"Resumen");
+  if(!resumen){ reg.error="No encontré la hoja 'Resumen'. ¿Es un reporte de rentabilidad?"; return reg; }
+  reg.valores["Ventas"]=buscarResumen(resumen,"Ventas")??0;
+  reg.valores["Facturación"]=buscarResumen(resumen,"Ingresos ($)")??0;
+  let productos=0; for(const r of resumen){ if(r[0]==="Productos"){ productos=num(r[1]); break; } }
+  reg.valores["Productos"]=productos;
+  const comis=sheetRows(wb,"Comisiones"); let cp=0;
+  if(comis){ for(const r of comis){ if(r[0]==="Total"){ cp=num(r[5]); break; } } }
+  reg.valores["Costos x Pago"]=cp;
+  const env=sheetRows(wb,"Envíos"); let jv=0,ji=0,tot=0,enM=false;
+  if(env){ for(const r of env){ const m=r[0]?String(r[0]):"";
+    if(m.startsWith("Método de envío")){ enM=true; continue; }
+    if(m==="Totales"){ tot=num(r[5]); continue; }
+    if(enM&&m&&/jipink/i.test(m)){ jv+=num(r[1]); ji+=num(r[5]); } } }
+  reg.valores["Ventas x jipink"]=jv; reg.valores["JIPINK"]=ji; reg.valores["Total Envíos"]=tot;
+  const pub=sheetRows(wb,"Publicidad"); let ads=0;
+  if(pub){ for(const r of pub){ const n=r[0]?String(r[0]):""; if(n&&!/EXCLUIDO/i.test(n)&&/meta\s*ads/i.test(n)) ads+=num(r[1]); } }
+  reg.valores["Facebook ADS"]=ads;
+  // ganancia de la app (para verificación) - hoja Resumen fila "Ganancia ($)"
+  let ganApp=0; for(const r of resumen){ if(r[0]==="Ganancia ($)"){ ganApp=num(r[1]); break; } }
+  reg.valores["_ganancia_app"]=ganApp;
+  return reg;
+}
+
+const drop=document.getElementById("drop"),fileInput=document.getElementById("file");
+const filesEl=document.getElementById("files"),out=document.getElementById("out"),aviso=document.getElementById("aviso");
+["dragenter","dragover"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add("hot")}));
+["dragleave","drop"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove("hot")}));
+drop.addEventListener("drop",ev=>handleFiles(ev.dataTransfer.files));
+fileInput.addEventListener("change",ev=>handleFiles(ev.target.files));
+const fmt=n=>Math.round(n).toLocaleString("es-AR");
+
+async function handleFiles(list){
+  aviso.classList.remove("show");
+  for(const f of list){
+    if(!f.name.match(/\.xlsx$/i)){ aviso.textContent=`"${f.name}" no es un .xlsx.`; aviso.classList.add("show"); continue; }
+    try{ const buf=await f.arrayBuffer(); const wb=XLSX.read(buf,{type:"array",cellDates:true});
+      const reg=procesar(wb,f.name); registros=registros.filter(r=>r.fecha!==reg.fecha); registros.push(reg);
+    }catch(err){ registros.push({fecha:f.name,orden:null,valores:{},error:"No pude leer el archivo."}); }
+  }
+  registros.sort((a,b)=>(a.orden&&b.orden)?a.orden-b.orden:0);
+  render();
+}
+
+function render(){
+  filesEl.innerHTML="";
+  registros.forEach((r,i)=>{ const div=document.createElement("div"); div.className="file";
+    div.innerHTML=`<span class="dot ${r.error?'err':'ok'}"></span><span class="fecha">${r.fecha}</span>
+      <span class="name">${r.error?('<span class="msg">'+r.error+'</span>'):'listo'}</span><span class="x" data-i="${i}">✕</span>`;
+    filesEl.appendChild(div); });
+  filesEl.querySelectorAll(".x").forEach(x=>x.onclick=()=>{registros.splice(+x.dataset.i,1);render();});
+  const ok=registros.filter(r=>!r.error);
+  if(ok.length){ out.classList.add("show"); renderBloques(ok); renderSemana(ok); document.getElementById("verifBox").classList.add("show"); }
+  else { out.classList.remove("show"); document.getElementById("verifBox").classList.remove("show"); }
+}
+
+function parseNums(txt){
+  // Acepta pegado horizontal (tabs, con "Profit", "$", celdas vacías) o vertical.
+  // Formato AR: 1.720.152,03 -> punto = miles, coma = decimal.
+  // Estrategia: extraer cada token que parezca un monto (dígitos con . o ,), quedarse con la parte entera.
+  const tokens = txt.match(/\d[\d.,]*/g) || [];
+  const nums = [];
+  for(const t of tokens){
+    // quitar separadores de miles (puntos) y cortar decimales (lo que sigue a la coma)
+    const entero = t.split(",")[0].replace(/\./g,"");
+    const n = parseInt(entero,10);
+    if(!isNaN(n) && n>0) nums.push(n); // ignora ceros sueltos y basura
+  }
+  return nums;
+}
+function verificar(){
+  const ok=registros.filter(r=>!r.error);
+  const profits=parseNums(document.getElementById("profitInput").value);
+  const cont=document.getElementById("semaforo");
+  if(profits.length!==ok.length){
+    cont.innerHTML=`<div style="padding:12px 15px;border-radius:8px;background:#faf3dd;color:#8a6d1f;font-size:13px;font-weight:600">Encontré ${profits.length} número(s) en lo que pegaste, pero hay ${ok.length} día(s) cargado(s). Revisá que pegues exactamente los ${ok.length} Profit, en orden lunes→domingo.</div>`;
+    return;
+  }
+  let html='<label style="display:block;font-size:13px;font-weight:700;margin-bottom:6px;color:var(--gris)">Resultado</label>';
+  let todosOk=true;
+  ok.forEach((r,i)=>{
+    const app=Math.round(r.valores["_ganancia_app"]||0);
+    const mio=profits[i];
+    let estado, color, bg, detalle;
+    if(mio===null||mio===undefined){ estado="falta"; color="#8a6d1f"; bg="#faf3dd"; detalle="pegá el Profit"; todosOk=false; }
+    else{
+      const dif=Math.abs(app-mio);
+      if(dif<=3){ estado="✓ coincide"; color="#28503a"; bg="#e3f0e8"; detalle= dif===0?"":"dif $"+dif; }
+      else if(dif<=7){ estado="≈ casi"; color="#8a6d1f"; bg="#faf3dd"; detalle="dif $"+dif+" (redondeo)"; }
+      else{ estado="✕ revisar"; color="#7a2020"; bg="#f6e4e2"; detalle="app $"+app.toLocaleString("es-AR")+" vs vos $"+mio.toLocaleString("es-AR"); todosOk=false; }
+      if(dif>7) todosOk=false;
+    }
+    html+=`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:${bg};border-radius:8px;padding:9px 13px;margin-bottom:6px;font-size:13px">
+      <span style="font-weight:700;color:var(--azul)">${r.fecha}</span>
+      <span style="color:${color};font-weight:700">${estado}</span>
+      <span style="color:${color};font-size:12px;flex:1;text-align:right">${detalle}</span></div>`;
+  });
+  if(ok.length && profits.filter(p=>p!==null).length>=ok.length){
+    html+=`<div style="margin-top:10px;padding:11px 14px;border-radius:8px;font-weight:700;text-align:center;background:${todosOk?'#e3f0e8':'#f6e4e2'};color:${todosOk?'#28503a':'#7a2020'}">${todosOk?'✓ Todo coincide — semana perfecta':'✕ Hay días para revisar'}</div>`;
+  }
+  cont.innerHTML=html;
+}
+
+function copiarColumna(vals,btn,txt){ copiarTexto(vals.map(v=>Math.round(v)).join("\n")).then((e)=>{ btn.textContent=e?"✓ Copiado":"⚠ error"; setTimeout(()=>btn.textContent=txt,1400); }); }
+function copiarColumnaMix(vals,btn,txt){ copiarTexto(vals.map(v=> v===""?"":Math.round(v)).join("\n")).then((e)=>{ btn.textContent=e?"✓ Copiado":"⚠ error"; setTimeout(()=>btn.textContent=txt,1400); }); }
+function copiarUno(v,btn){ const o=btn.textContent; copiarTexto(String(Math.round(v))).then((e)=>{ btn.textContent=e?"✓":"⚠"; setTimeout(()=>btn.textContent=o,1200); }); }
+
+
+// --- Pegado semanal horizontal ---
+// patrón por día: [etiqueta, valor, separador vacío] = 3 columnas. 7 días de corrido.
+function fmtNum(v){ return v===""?"":Math.round(v); }
+function tsvBloqueSemana(ok){
+  // 6 filas (Ventas..JIPINK) x 7 días; cada día aporta 3 columnas: etiqueta, valor, vacío
+  const filas=BLOQUE6.map(et=>{
+    const celdas=[];
+    ok.forEach(r=>{ celdas.push(et); celdas.push(fmtNum(r.valores[et]||0)); celdas.push(""); });
+    return celdas.join("\t");
+  });
+  return filas.join("\n");
+}
+function tsvFilaSemana(label, key, ok){
+  // 1 fila x 7 días: etiqueta, valor, vacío  (la etiqueta que se reescribe es la del Sheets)
+  const celdas=[];
+  ok.forEach(r=>{ celdas.push(label); celdas.push(fmtNum(r.valores[key]||0)); celdas.push(""); });
+  return celdas.join("\t");
+}
+function renderSemana(ok){
+  const cont=document.getElementById("semanaBtns"); if(!cont) return;
+  cont.innerHTML="";
+  const defs=[
+    {n:"1", txt:"Ventas → JIPINK (toda la semana)", sub:"pegá en Ventas del lunes", get:()=>tsvBloqueSemana(ok)},
+    {n:"2", txt:"Facebook ADS (toda la semana)", sub:"pegá en Facebook ADS del lunes", get:()=>tsvFilaSemana("Facebook ADS","Facebook ADS",ok)},
+    {n:"3", txt:"Total envíos (toda la semana)", sub:"pegá en Total envíos del lunes", get:()=>tsvFilaSemana("Total envios","Total Envíos",ok)},
+  ];
+  defs.forEach(d=>{
+    const b=document.createElement("button"); b.className="semana-btn";
+    b.innerHTML=`<span class="n">${d.n}</span><span>Copiar ${d.txt}</span><span class="sub">${d.sub}</span>`;
+    b.onclick=e=>{ const btn=e.currentTarget; copiarTexto(d.get()).then(ok2=>{ const orig=btn.querySelector("span:nth-child(2)").textContent; btn.querySelector("span:nth-child(2)").textContent=ok2?"✓ Copiado — ahora pegá":"⚠ error"; setTimeout(()=>btn.querySelector("span:nth-child(2)").textContent=orig,1600); }); };
+    cont.appendChild(b);
+  });
+}
+
+function renderBloques(ok){
+  const cont=document.getElementById("bloques"); cont.innerHTML="";
+  ok.forEach(r=>{ const v=r.valores; const card=document.createElement("div"); card.className="bloque";
+    card.innerHTML=`<h3>${r.fecha}</h3>
+      ${BLOQUE6.map(k=>`<div class="fila"><span class="k">${k}</span><span class="v">${fmt(v[k]||0)}</span></div>`).join("")}
+      <div class="fila formula"><span class="k">Envío nube</span><span class="v">fórmula</span></div>
+      <div class="fila formula"><span class="k">IIBB · Tienda Nube</span><span class="v">fórmula</span></div>
+      <div class="fila aparte"><span class="k">Facebook ADS</span><span class="v">${fmt(v["Facebook ADS"]||0)}</span></div>
+      <div class="fila aparte"><span class="k">Total envíos</span><span class="v">${fmt(v["Total Envíos"]||0)}</span></div>
+      `;
+    cont.appendChild(card); });
+}
+
+document.getElementById("limpiar").onclick=()=>{ registros=[]; fileInput.value=""; document.getElementById("profitInput").value=""; document.getElementById("semaforo").innerHTML=""; render(); aviso.classList.remove("show"); };
+document.getElementById("verificar").onclick=verificar;
+</script>
+</body>
+</html>
